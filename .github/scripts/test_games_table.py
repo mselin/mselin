@@ -39,6 +39,28 @@ class GamesTable(unittest.TestCase):
         stale = added.replace("An app.", "Old words.")
         self.assertEqual(games_table.rewrite(stale, G + [app]), added)
 
+    def test_a_new_game_goes_in_the_table_of_its_section(self):
+        tune = {"name": "Tune", "summary": "A tune.", "source": "https://v/", "tags": [], "section": "music"}
+        game = {"name": "Late", "summary": "A game.", "play": "https://w/", "source": "https://x/", "tags": [], "section": "games"}
+        placed = [dict(G[0], section="music"), dict(G[1], section="games")]
+        readme = "\n".join([
+            "| **[Game](https://p/)** | A game. [Play it](https://p/) · [Source](https://s/) |",
+            "",
+            "## Games",
+            "| **[Other](https://q/)** | Another. [Play it](https://q/) · [Source](https://t/) |",
+            "",
+        ])
+        out = games_table.rewrite(readme, placed + [tune, game]).split("\n")
+        self.assertEqual(out[1], "| **[Tune](https://v/)** | A tune. [Source](https://v/) |", "with the music")
+        self.assertEqual(out[5], "| **[Late](https://w/)** | A game. [Play it](https://w/) · [Source](https://x/) |", "with the games")
+        self.assertEqual(len(out), 7)
+        self.assertEqual("\n".join(out), games_table.rewrite("\n".join(out), placed + [tune, game]))
+
+    def test_a_section_without_a_table_adds_after_the_last_game(self):
+        first = {"name": "First", "summary": "One.", "source": "https://y/", "tags": [], "section": "games"}
+        out = games_table.rewrite(README, [dict(g, section="music") for g in G] + [first]).split("\n")
+        self.assertEqual(out[5], "| **[First](https://y/)** | One. [Source](https://y/) |")
+
     def test_no_table_to_add_to_is_an_error(self):
         with self.assertRaises(ValueError):
             games_table.rewrite("Just words.", G)

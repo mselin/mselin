@@ -9,7 +9,8 @@ writes the profile README's game rows from it, in the same form as `games.py --m
   --games FILE               read a local games.json instead of the published one
 
 A game's row is the table row whose first cell links to where the game is played, or to its source when it
-has no "play" link: an app for a device, say, with nothing to play in a browser. Standard library only.
+has no "play" link: an app for a device, say, with nothing to play in a browser. The rows are in two tables,
+under Music and under Games, as the cards are on the homepage; a row is found in either. Standard library only.
 """
 
 import json
@@ -43,21 +44,24 @@ def is_row_of(line, g):
 
 
 def rewrite(readme, games):
-    """The README with each game's row written from `games`; a game with no row yet goes after the others."""
+    """The README with each game's row written from `games`. A game with no row yet goes after the last row of
+    its "section" on the homepage (Music or Games here), or after the last game's row when that has none."""
     lines = readme.split("\n")
-    last = None
+    last = {}  # a section's last row so far, by section; under None, the last row of any game
     for g in games:
-        found = False
-        for i, line in enumerate(lines):
-            if is_row_of(line, g):
-                lines[i] = row(g)
-                last = i if last is None or i > last else last
-                found = True
-        if not found:
-            if last is None:
+        section = g.get("section")
+        rows = [i for i, line in enumerate(lines) if is_row_of(line, g)]
+        for i in rows:
+            lines[i] = row(g)
+        if not rows:
+            after = last.get(section, last.get(None))
+            if after is None:
                 raise ValueError(f'README.md has no games table to add "{g["name"]}" to')
-            lines.insert(last + 1, row(g))
-            last += 1
+            lines.insert(after + 1, row(g))
+            last = {s: i + 1 if i > after else i for s, i in last.items()}
+            rows = [after + 1]
+        for s in (section, None):
+            last[s] = max(rows[-1], last.get(s, -1))
     return "\n".join(lines)
 
 
