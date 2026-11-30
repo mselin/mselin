@@ -39,6 +39,13 @@ class GamesTable(unittest.TestCase):
         stale = added.replace("An app.", "Old words.")
         self.assertEqual(games_table.rewrite(stale, G + [app]), added)
 
+    def test_a_game_to_download_links_to_its_page(self):
+        disk = {"name": "Disk", "summary": "A disk.", "download": "https://d/", "source": "https://s/", "tags": []}
+        want = "| **[Disk](https://d/)** | A disk. [Download it](https://d/) · [Source](https://s/) |"
+        added = games_table.rewrite(README, G + [disk])
+        self.assertEqual(added.split("\n")[5], want, "added after the other games")
+        self.assertEqual(added, games_table.rewrite(added, G + [disk]), "and found again by its page")
+
     def test_a_new_game_goes_in_the_table_of_its_section(self):
         tune = {"name": "Tune", "summary": "A tune.", "source": "https://v/", "tags": [], "section": "music"}
         game = {"name": "Late", "summary": "A game.", "play": "https://w/", "source": "https://x/", "tags": [], "section": "games"}
