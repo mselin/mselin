@@ -8,8 +8,9 @@ writes the profile README's game rows from it, in the same form as `games.py --m
   games_table.py             rewrite README.md's game rows from it
   --games FILE               read a local games.json instead of the published one
 
-A game's row is the table row whose first cell links to where the game is played, or to its source when it
-has no "play" link: an app for a device, say, with nothing to play in a browser. The rows are in two tables,
+A game's row is the table row whose first cell links to where the game is played; when it has no "play" link,
+to the page it is downloaded from ("download": for a game with nothing to play in a browser); and when it has
+neither, to its source (an app for a device, say). The rows are in two tables,
 under Music and under Games, as the cards are on the homepage; a row is found in either. Standard library only.
 """
 
@@ -28,14 +29,15 @@ def fetch(url=URL):
 
 
 def link(g):
-    """Where a game's row links to: where it is played, or its source when there is nothing to play."""
-    return g.get("play") or g["source"]
+    """Where a game's row links to: where it is played, or else where it is downloaded, or else its source."""
+    return g.get("play") or g.get("download") or g["source"]
 
 
 def row(g):
-    if not g.get("play"):
-        return f'| **[{g["name"]}]({g["source"]})** | {g["summary"]} [Source]({g["source"]}) |'
-    return f'| **[{g["name"]}]({g["play"]})** | {g["summary"]} [Play it]({g["play"]}) · [Source]({g["source"]}) |'
+    links = [f"[Play it]({g['play']})"] if g.get("play") else []
+    links += [f"[Download it]({g['download']})"] if g.get("download") else []
+    links += [f"[Source]({g['source']})"]
+    return f'| **[{g["name"]}]({link(g)})** | {g["summary"]} {" · ".join(links)} |'
 
 
 def is_row_of(line, g):
