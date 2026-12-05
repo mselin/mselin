@@ -155,6 +155,7 @@ Mostly SID, the sound chip in the Commodore 64.
 | Game | Details |
 |---|---|
 | **[Horse](https://mselin.github.io/horse/)** | A Thoroughbred sculpted, rigged, groomed and animated entirely in code: walk, trot, canter and gallop it across a golden-hour prairie, steer it and change its coat. No models, textures or motion capture. [Play it](https://mselin.github.io/horse/) · [Source](https://github.com/mselin/horse) |
+| **[Boomer: the Slop Ages](https://mselin.github.io/boomer-the-slop-ages/)** | A small first-person shooter for the Amiga 500, in the spirit of the boomer shooters of the early nineties: a grumpy old man with a cane, a crossbow and a blunderbuss against slop blobs, prompt wizards and the Slop King, over three levels. A raycaster in C and 68000 assembly; the art and the tune are generated from the source. Plays in the browser in vAmigaWeb, and the page has the boot disk for an A500 or an emulator. [Play it](https://mselin.github.io/boomer-the-slop-ages/) · [Source](https://github.com/mselin/boomer-the-slop-ages) |
 
 <div align="center">
 
