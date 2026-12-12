@@ -10,8 +10,8 @@ writes the profile README's game rows from it, in the same form as `games.py --m
 
 A game's row is the table row whose first cell links to where the game is played; when it has no "play" link,
 to the page it is downloaded from ("download": for a game with nothing to play in a browser); and when it has
-neither, to its source (an app for a device, say). The rows are in two tables,
-under Music and under Games, as the cards are on the homepage; a row is found in either. Standard library only.
+neither, to its source (an app for a device, say). The rows are in three tables, under Music, Games and
+Utilities, as the cards are on the homepage; a row is found in any of them. Standard library only.
 """
 
 import json
@@ -47,7 +47,7 @@ def is_row_of(line, g):
 
 def rewrite(readme, games):
     """The README with each game's row written from `games`. A game with no row yet goes after the last row of
-    its "section" on the homepage (Music or Games here), or after the last game's row when that has none."""
+    its "section" on the homepage (Music, Games or Utilities here), or after the last game's row when that has none."""
     lines = readme.split("\n")
     last = {}  # a section's last row so far, by section; under None, the last row of any game
     for g in games:

@@ -63,6 +63,14 @@ class GamesTable(unittest.TestCase):
         self.assertEqual(len(out), 7)
         self.assertEqual("\n".join(out), games_table.rewrite("\n".join(out), placed + [tune, game]))
 
+    def test_a_utility_is_kept_in_its_own_table(self):
+        tool = {"name": "Tool", "summary": "A tool.", "source": "https://z/", "tags": [], "section": "utilities"}
+        more = {"name": "More", "summary": "One more.", "source": "https://m/", "tags": [], "section": "utilities"}
+        readme = README + "\n\n## Utilities\n| **[Tool](https://z/)** | Old words. [Source](https://z/) |\n"
+        out = games_table.rewrite(readme, [dict(g, section="games") for g in G] + [tool, more]).split("\n")
+        self.assertEqual(out[9], "| **[Tool](https://z/)** | A tool. [Source](https://z/) |")
+        self.assertEqual(out[10], "| **[More](https://m/)** | One more. [Source](https://m/) |", "with the utilities")
+
     def test_a_section_without_a_table_adds_after_the_last_game(self):
         first = {"name": "First", "summary": "One.", "source": "https://y/", "tags": [], "section": "games"}
         out = games_table.rewrite(README, [dict(g, section="music") for g in G] + [first]).split("\n")
