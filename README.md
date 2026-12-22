@@ -153,7 +153,7 @@ Mostly SID, the sound chip in the Commodore 64.
 |---|---|
 | **[Sleazeburg 64](https://mselin.github.io/gta-c64/)** | Top-down crime satire for the browser, done as if it ran on a C64: 320×200, 16 colours, sprites and SID-style sound. The car radio plays real .sid tunes. [Play it](https://mselin.github.io/gta-c64/) · [Source](https://github.com/mselin/gta-c64) |
 | **[Sleazeburg 64 for the C64](https://mselin.github.io/Sleazeburg64/)** | Work in progress: the same city on a real Commodore 64, written in 6502 assembly. The classic game: steal cars, get about on foot, run over passers-by and run from the police. Plays in the browser in VirtualC64 Web, or on the real machine. [Play it](https://mselin.github.io/Sleazeburg64/) · [Source](https://github.com/mselin/Sleazeburg64) |
-| **[Sleazeburg128](https://mselin.github.io/Sleazeburg64/c128/)** | Work in progress: the Commodore 128 edition, in the C128's own mode, built from the same 6502 source. The early build is the classic game with a car radio of several tunes; the browser game's modern difficulty is to come. Plays in the browser in EmulatorJS, or on a real C128. [Play it](https://mselin.github.io/Sleazeburg64/c128/) · [Source](https://github.com/mselin/Sleazeburg64) |
+| **[Sleazeburg128](https://mselin.github.io/Sleazeburg64/c128/)** | Work in progress: the Commodore 128 edition, in the C128's own mode, built from the same 6502 source. The early build is the classic game with a car radio with several tunes; the browser game's modern difficulty is to come. Plays in the browser in EmulatorJS, or on a real C128. [Play it](https://mselin.github.io/Sleazeburg64/c128/) · [Source](https://github.com/mselin/Sleazeburg64) |
 | **[Horse](https://mselin.github.io/horse/)** | A Thoroughbred sculpted, rigged, groomed and animated entirely in code: walk, trot, canter and gallop it across a golden-hour prairie, steer it and change its coat. No models, textures or motion capture. [Play it](https://mselin.github.io/horse/) · [Source](https://github.com/mselin/horse) |
 | **[Boomer: the Slop Ages](https://mselin.github.io/boomer-the-slop-ages/)** | A small first-person shooter for the Amiga 500, in the spirit of the boomer shooters of the early nineties: a grumpy old man with a cane, a crossbow and a blunderbuss against slop blobs, prompt wizards and the Slop King, over three levels. A raycaster in C and 68000 assembly; the art and the tune are generated from the source. Plays in the browser in vAmigaWeb, and the page has the boot disk for an A500 or an emulator. [Play it](https://mselin.github.io/boomer-the-slop-ages/) · [Source](https://github.com/mselin/boomer-the-slop-ages) |
 
@@ -162,6 +162,12 @@ Mostly SID, the sound chip in the Commodore 64.
 | Utility | Details |
 |---|---|
 | **[Zero Battery Optimization](https://github.com/mselin/ZeroBatteryOptimization)** | Power control app for the M5Stack CardputerZero. Shows what the battery is doing, switches power tweaks on and off, and applies whole sets of them with one key. [Source](https://github.com/mselin/ZeroBatteryOptimization) |
+
+## 🎭 Parody
+
+| Site | Details |
+|---|---|
+| **[Umber DevSlops](https://mselin.github.io/umber-devslops/)** | A parody of Azure DevOps, for teams whose code is written by AI and read by no one. Plan less, ship more, read nothing. The demo has boards, repos, pipelines and test plans that all respond, and none of them does what you asked. Nothing is stored or sent. [Visit it](https://mselin.github.io/umber-devslops/) · [Demo](https://mselin.github.io/umber-devslops/portal/) · [Source](https://github.com/mselin/mselin.github.io/tree/main/umber-devslops) |
 
 <div align="center">
 
