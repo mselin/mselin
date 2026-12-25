@@ -22,21 +22,44 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Test the profile games
-        run: python3 -m unittest discover -s .github/scripts -v
-      - name: The games table matches the homepage's games.json
-        run: python3 .github/scripts/games_table.py --check
-      - name: Check links, SVG, data files and private details
+      - name: Tests of the scripts, links, SVG, data files and private details
         env:
           PRIVATE_TERMS: ${{ secrets.PRIVATE_TERMS }}
-        run: python3 .github/scripts/check_repo.py
+        run: make check-fast
+      - name: The games table matches the homepage's games.json
+        run: make check-games
+
+  # The agents' guardrails: the hooks and tools in tools/, and how far a pull request reaches.
+  guards:
+    name: Guard checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: shellcheck on the hooks and tools
+        run: make check-shell
+      - name: Tests of the hooks and tools
+        run: make check-kit
+      - name: Blast radius of the pull request
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: |
+          radius=$(tools/blast-radius "origin/$BASE_REF...HEAD")
+          echo "Blast radius: **$radius**" >> "$GITHUB_STEP_SUMMARY"
+          if [ "$radius" = high ]; then
+            echo "::notice title=Blast radius high::This pull request touches a guardrail: the owner merges it."
+          fi
 
   # The one check that branch protection requires, so jobs can be added or renamed
   # above without touching the repository settings.
   ok:
     name: All checks passed
     if: always()
-    needs: [profile]
+    needs: [profile, guards]
     runs-on: ubuntu-latest
     timeout-minutes: 2
     steps:
