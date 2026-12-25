@@ -21,3 +21,7 @@ through `CLAUDE.md`, Codex reads it directly.
   the gates whose analyzer is installed, and CI runs them all. A suppression comment, `# noqa` for one, needs
   the owner's approval in `.gates/suppressions-approved`. A new test class has `Test` in its name: the
   dead-code gate takes a class in a test file for a test by that.
+- **Upgrades.** A tool, a package or an action moves to a release that is at least seven days old, not to the
+  newest. `COOLDOWN_DAYS` in the `Makefile` is the number: npm obeys it by itself, Dependabot has the same
+  number for the actions, and for the Python tools, Syft and Grype look at the release date first. The one
+  exception is a release that fixes a vulnerability: take it at once, and name the advisory in the pull request.
