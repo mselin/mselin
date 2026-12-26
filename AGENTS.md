@@ -14,7 +14,8 @@ through `CLAUDE.md`, Codex reads it directly.
   such a change in a pull request of its own.
 - **Checks.** `make check-fast` needs no network: the unit tests and the repository checks. A hook runs it
   before a session stops. `make check-full` adds the check that the games table matches the homepage's
-  `games.json`, shellcheck and the tests of the hooks and tools, as CI does.
+  `games.json`, shellcheck, the tests of the hooks and tools, and the scan of what the checks install for known
+  vulnerabilities (`make check-deps`), as CI does.
 - **Gates.** A change to the scripts under `.github/scripts/` may not add duplicated code, unused code or a
   function over the complexity limit. Search for an existing helper before writing one. `make check-fast` runs
   the gates whose analyzer is installed, and CI runs them all. A suppression comment, `# noqa` for one, needs
