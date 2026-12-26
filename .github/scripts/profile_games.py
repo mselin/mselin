@@ -13,6 +13,9 @@ Standard library only.
   profile_games.py --user NAME --out DIR          fetch the calendar with GITHUB_TOKEN (GitHub Actions)
   profile_games.py --calendar FILE --out DIR      use a saved calendar: {"levels": [[0-4 or null] * 7] * 53}
   --seed N                                        repeat a run (the seed used is written into each picture)
+
+Read `main` first. Then each game: how it is played, and how the game that was played is drawn. What the two
+drawings share comes last.
 """
 
 import argparse
@@ -69,8 +72,43 @@ LEVELS = {"NONE": 0, "FIRST_QUARTILE": 1, "SECOND_QUARTILE": 2, "THIRD_QUARTILE"
 DIRS = [(1, 0), (0, 1), (-1, 0), (0, -1)]
 
 
-# ---------- the contribution calendar ----------
 
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    source = parser.add_mutually_exclusive_group(required=True)
+    source.add_argument("--user", help="GitHub user whose contribution calendar to fetch (needs GITHUB_TOKEN)")
+    source.add_argument("--calendar", help="saved calendar JSON instead of fetching")
+    parser.add_argument("--out", required=True, help="folder to write the SVG files to")
+    parser.add_argument("--seed", type=int, help="random seed, to repeat a run")
+    args = parser.parse_args(argv)
+
+    if args.calendar:
+        with open(args.calendar, encoding="utf-8") as f:
+            levels = json.load(f)["levels"]
+    else:
+        token = os.environ.get("GITHUB_TOKEN")
+        if not token:
+            sys.exit("GITHUB_TOKEN is not set")
+        levels = fetch_calendar(args.user, token)
+
+    seed = args.seed if args.seed is not None else random.SystemRandom().randrange(2**32)
+    game = play_snake(levels, random.Random(seed))
+    history = play_life(random.Random(seed))
+    os.makedirs(args.out, exist_ok=True)
+    for palette, suffix in (("light", ""), ("dark", "-dark")):
+        for name, svg in (
+            (f"snake{suffix}.svg", draw_snake(game, levels, palette, seed)),
+            (f"life{suffix}.svg", draw_life(history, palette, seed)),
+        ):
+            with open(os.path.join(args.out, name), "w", encoding="utf-8") as f:
+                f.write(svg)
+    print(
+        f"seed {seed}: snake made {len(game['path']) - 1} moves and crashed at length {game['lengths'][-1]}; "
+        f"life ran {len(history)} generations"
+    )
+
+
+# The contribution calendar: the Snake board, with the days that have contributions as its food.
 
 def fetch_calendar(user, token):
     """Contribution levels by [week][weekday], 0-4, None for days outside the calendar (later this week)."""
@@ -96,52 +134,93 @@ def fetch_calendar(user, token):
     return levels
 
 
-# ---------- shared drawing helpers ----------
+# Snake. The game is played to its end first, and everything that happened is kept: where the head went, how
+# long the snake was after each move, and when each piece of food was eaten. The drawing is made from that.
+
+def play_snake(levels, rng):
+    """Play one game. Returns the head's path, the length after each move, and what was eaten when."""
+    game = new_game(levels)
+    if not game["food"]:
+        spawn_apple(game, rng, 0)
+    step = 0
+    while not game["crashed"]:
+        step += 1
+        if step > SNAKE_MAX_STEPS:
+            drift(game, step)
+            continue
+        steer(game, step)
+        if not game["crashed"] and not game["food"] and uneaten(game) is None:
+            spawn_apple(game, rng, step)
+    return {key: game[key] for key in ("path", "lengths", "eaten", "apples", "start", "crashed")}
 
 
-def px(c, r):
-    """Top-left corner of board cell (c, r); the wall is at c = -1 and c = COLS, r = -1 and r = ROWS."""
-    return (c + 1) * PITCH + 2, (r + 1) * PITCH + 2
+def new_game(levels):
+    """The game before its first move: a snake of three at the left edge, heading right. Besides what
+    `play_snake` returns it holds what a move needs: the body, the cells it occupies, the food that is left,
+    the heading, and how many segments the snake still has to grow."""
+    start = [(2, ROWS // 2), (1, ROWS // 2), (0, ROWS // 2)]
+    food = {(c, r): lv for c in range(COLS) for r in range(ROWS) if (lv := levels[c][r])}
+    body = deque(start)
+    return {
+        "start": start, "food": food, "body": body, "occupied": set(body),
+        "eaten": {cell: 0 for cell in start if food.pop(cell, None)},
+        "apples": [],  # {"cell", "born", "eaten"}
+        "path": [start[0]], "lengths": [len(body)],
+        "heading": (1, 0), "grow": 0, "crashed": False,
+    }
 
 
-def pct(t, total):
-    """A keyframe position, with just enough decimals to tell one step from the next."""
-    decimals = max(1, len(str(int(total))) - 1)
-    return f"{100 * t / total:.{decimals}f}".rstrip("0").rstrip(".") + "%"
+def steer(game, step):
+    """One move by the computer player. Of the moves that leave it enough room it takes the one nearest to
+    food; with none of those, the one with the most room; with no move at all it crashes."""
+    apple = uneaten(game)
+    options = moves(game, apple, step)
+    roomy = [o for o in options if o["room"] >= o["need"]]
+    if roomy:
+        choice = min(roomy, key=lambda o: (o["dist"] is None, o["dist"] or 0, not o["straight"]))
+    elif options:
+        choice = max(options, key=lambda o: (o["room"], o["straight"]))
+    else:
+        # Nowhere left to go: carry straight on into whatever is there.
+        choice, game["crashed"] = {"dir": game["heading"], "cell": ahead(game)}, True
+    game["heading"], n = choice["dir"], choice["cell"]
+    eat(game, n, apple, step)
+    if game["grow"] > 0:
+        game["grow"] -= 1
+    else:
+        game["occupied"].discard(game["body"].pop())
+    move_head(game, n)
 
 
-def step_keyframes(name, prop, changes, total):
-    """Keyframes that hold each value until the next change. changes: [(time, value)], starting at time 0.
-    Times with the same value share one rule, which keeps long animations small."""
-    times = {}
-    for t, v in changes:
-        times.setdefault(v, []).append(pct(t, total))
-    rules = "".join(f"{','.join(ts)}{{{prop}:{v}}}" for v, ts in times.items())
-    return f"@keyframes {name}{{{rules}}}"
-
-
-def grid(pattern_id, fill, x=0, y=0, width=WIDTH, height=(ROWS + 2) * PITCH):
-    """A block of cells drawn by one SVG pattern, instead of one element per cell."""
-    return (
-        f'<defs><pattern id="{pattern_id}" width="{PITCH}" height="{PITCH}" patternUnits="userSpaceOnUse">'
-        f'<rect x="2" y="2" width="{SIZE}" height="{SIZE}" rx="2" fill="{fill}"/></pattern></defs>'
-        f'<rect x="{x}" y="{y}" width="{width}" height="{height}" fill="url(#{pattern_id})"/>'
-    )
-
-
-CELL_CSS = f".q{{width:{SIZE}px;height:{SIZE}px;rx:2px;ry:2px}}"
-
-
-def svg_document(desc, style, body):
-    return (
-        f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {WIDTH} {HEIGHT}" width="{WIDTH}" '
-        f'height="{HEIGHT}"><desc>{desc}</desc><style>{CELL_CSS}{style}'
-        "@media (prefers-reduced-motion:reduce){*{animation:none!important}}"
-        f"</style>{body}</svg>"
-    )
-
-
-# ---------- Snake ----------
+def moves(game, apple, step):
+    """The moves that hit nothing, each with what the player weighs: the room it leaves, the room the snake
+    needs, and the distance to food."""
+    head, tail = game["body"][0], game["body"][-1]
+    heading, grow, occupied, food = game["heading"], game["grow"], game["occupied"], game["food"]
+    targets = set(food) | ({apple["cell"]} if apple else set())
+    options = []
+    for d in DIRS:
+        if d == (-heading[0], -heading[1]):
+            continue
+        n = (head[0] + d[0], head[1] + d[1])
+        eats = n in food or (apple is not None and n == apple["cell"])
+        # The tail moves out of the way, unless the snake grows on this move.
+        blocked = occupied if grow > 0 or eats else occupied - {tail}
+        if not on_board(n) or n in blocked:
+            continue
+        after = blocked | {n}
+        length = len(game["body"]) + grow + (1 if eats else 0)  # including growth still to come
+        options.append(
+            {
+                "dir": d,
+                "cell": n,
+                "room": free_area(n, after),
+                "need": length * CAREFUL if step <= TIRED_AFTER else 0,
+                "dist": food_distance(n, after, targets),
+                "straight": d == heading,
+            }
+        )
+    return options
 
 
 def free_area(start, blocked):
@@ -174,102 +253,55 @@ def food_distance(start, blocked, targets):
     return None
 
 
-def play_snake(levels, rng):
-    """Play one game. Returns the head's path, the length after each move, and what was eaten when."""
-    start = [(2, ROWS // 2), (1, ROWS // 2), (0, ROWS // 2)]
-    food = {(c, r): lv for c in range(COLS) for r in range(ROWS) if (lv := levels[c][r])}
-    body = deque(start)
-    occupied = set(body)
-    eaten = {cell: 0 for cell in start if food.pop(cell, None)}
-    apples = []  # {"cell", "born", "eaten"}
-    path, lengths = [start[0]], [len(body)]
-    heading, grow, crashed = (1, 0), 0, False
+def eat(game, n, apple, step):
+    if n in game["food"]:
+        game["food"].pop(n)
+        game["grow"] += 1
+        game["eaten"][n] = step
+    elif apple is not None and n == apple["cell"]:
+        game["grow"] += APPLE_GROWTH
+        apple["eaten"] = step
 
-    def apple_now():
-        return next((a for a in apples if a["eaten"] is None), None)
 
-    def spawn_apple(step):
-        free = [(c, r) for c in range(COLS) for r in range(ROWS) if (c, r) not in occupied]
-        if free:
-            apples.append({"cell": rng.choice(free), "born": step, "eaten": None})
+def drift(game, step):
+    """Out of time: one move straight on, without growing, until it hits the wall or itself."""
+    n, tail = ahead(game), game["body"][-1]
+    game["crashed"] = not on_board(n) or (n in game["occupied"] and n != tail)
+    if game["food"].pop(n, None):
+        game["eaten"][n] = step
+    apple = uneaten(game)
+    if apple is not None and n == apple["cell"]:
+        apple["eaten"] = step
+    game["occupied"].discard(game["body"].pop())
+    move_head(game, n)
 
-    if not food:
-        spawn_apple(0)
 
-    step = 0
-    while not crashed:
-        step += 1
-        head, tail = body[0], body[-1]
-        if step > SNAKE_MAX_STEPS:
-            # Out of time: carry straight on until it hits the wall or itself.
-            n = (head[0] + heading[0], head[1] + heading[1])
-            crashed = not (0 <= n[0] < COLS and 0 <= n[1] < ROWS) or (n in occupied and n != tail)
-            if food.pop(n, None):
-                eaten[n] = step
-            apple = apple_now()
-            if apple is not None and n == apple["cell"]:
-                apple["eaten"] = step
-            occupied.discard(body.pop())
-            body.appendleft(n)
-            occupied.add(n)
-            path.append(n)
-            lengths.append(len(body))
-            continue
-        apple = apple_now()
-        targets = set(food) | ({apple["cell"]} if apple else set())
-        options = []
-        for d in DIRS:
-            if d == (-heading[0], -heading[1]):
-                continue
-            n = (head[0] + d[0], head[1] + d[1])
-            grows = grow > 0 or n in food or (apple is not None and n == apple["cell"])
-            blocked = occupied if grows else occupied - {tail}
-            if not (0 <= n[0] < COLS and 0 <= n[1] < ROWS) or n in blocked:
-                continue
-            after = blocked | {n}
-            eats = n in food or (apple is not None and n == apple["cell"])
-            length = len(body) + grow + (1 if eats else 0)  # including growth still to come
-            options.append(
-                {
-                    "dir": d,
-                    "cell": n,
-                    "room": free_area(n, after),
-                    "need": length * CAREFUL if step <= TIRED_AFTER else 0,
-                    "dist": food_distance(n, after, targets),
-                    "straight": d == heading,
-                }
-            )
-        roomy = [o for o in options if o["room"] >= o["need"]]
-        if roomy:
-            choice = min(roomy, key=lambda o: (o["dist"] is None, o["dist"] or 0, not o["straight"]))
-        elif options:
-            choice = max(options, key=lambda o: (o["room"], o["straight"]))
-        else:
-            # Nowhere left to go: carry straight on into whatever is there.
-            n = (head[0] + heading[0], head[1] + heading[1])
-            choice, crashed = {"dir": heading, "cell": n}, True
+def move_head(game, n):
+    game["body"].appendleft(n)
+    game["occupied"].add(n)
+    game["path"].append(n)
+    game["lengths"].append(len(game["body"]))
 
-        heading, n = choice["dir"], choice["cell"]
-        if n in food:
-            food.pop(n)
-            grow += 1
-            eaten[n] = step
-        elif apple is not None and n == apple["cell"]:
-            grow += APPLE_GROWTH
-            apple["eaten"] = step
-        if grow > 0:
-            grow -= 1
-        else:
-            occupied.discard(body.pop())
-        body.appendleft(n)
-        occupied.add(n)
-        path.append(n)
-        lengths.append(len(body))
-        if crashed:
-            break
-        if not food and apple_now() is None:
-            spawn_apple(step)
-    return {"path": path, "lengths": lengths, "eaten": eaten, "apples": apples, "start": start, "crashed": crashed}
+
+def ahead(game):
+    """The cell in front of the head."""
+    head, heading = game["body"][0], game["heading"]
+    return head[0] + heading[0], head[1] + heading[1]
+
+
+def spawn_apple(game, rng, step):
+    free = [(c, r) for c in range(COLS) for r in range(ROWS) if (c, r) not in game["occupied"]]
+    if free:
+        game["apples"].append({"cell": rng.choice(free), "born": step, "eaten": None})
+
+
+def uneaten(game):
+    """The apple on the board, or None."""
+    return next((a for a in game["apples"] if a["eaten"] is None), None)
+
+
+def on_board(cell):
+    return 0 <= cell[0] < COLS and 0 <= cell[1] < ROWS
 
 
 def draw_snake(game, levels, palette, seed):
@@ -369,20 +401,9 @@ def draw_snake(game, levels, palette, seed):
     return svg_document(desc, "".join(style), "".join(body))
 
 
-# ---------- Game of Life ----------
+# Game of Life, played and kept the same way: every generation until it settles, then the drawing.
 
 LIFE_COLS, LIFE_ROWS = COLS + 2, ROWS + 2  # the same size as the snake board with its wall
-
-
-def life_step(alive):
-    counts = {}
-    for c, r in alive:
-        for dc in (-1, 0, 1):
-            for dr in (-1, 0, 1):
-                if dc or dr:
-                    n = ((c + dc) % LIFE_COLS, (r + dr) % LIFE_ROWS)
-                    counts[n] = counts.get(n, 0) + 1
-    return frozenset(n for n, k in counts.items() if k == 3 or (k == 2 and n in alive))
 
 
 def play_life(rng):
@@ -406,6 +427,17 @@ def play_life(rng):
         if len(best) >= LIFE_MIN_GENERATIONS:
             break
     return best
+
+
+def life_step(alive):
+    counts = {}
+    for c, r in alive:
+        for dc in (-1, 0, 1):
+            for dr in (-1, 0, 1):
+                if dc or dr:
+                    n = ((c + dc) % LIFE_COLS, (r + dr) % LIFE_ROWS)
+                    counts[n] = counts.get(n, 0) + 1
+    return frozenset(n for n, k in counts.items() if k == 3 or (k == 2 and n in alive))
 
 
 def draw_life(history, palette, seed):
@@ -438,42 +470,48 @@ def draw_life(history, palette, seed):
     return svg_document(desc, "".join(style), "".join(body))
 
 
-# ---------- main ----------
+# What the two drawings share: the document, the grid of cells, and keyframes that hold a value.
 
-
-def main(argv=None):
-    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    source = parser.add_mutually_exclusive_group(required=True)
-    source.add_argument("--user", help="GitHub user whose contribution calendar to fetch (needs GITHUB_TOKEN)")
-    source.add_argument("--calendar", help="saved calendar JSON instead of fetching")
-    parser.add_argument("--out", required=True, help="folder to write the SVG files to")
-    parser.add_argument("--seed", type=int, help="random seed, to repeat a run")
-    args = parser.parse_args(argv)
-
-    if args.calendar:
-        with open(args.calendar, encoding="utf-8") as f:
-            levels = json.load(f)["levels"]
-    else:
-        token = os.environ.get("GITHUB_TOKEN")
-        if not token:
-            sys.exit("GITHUB_TOKEN is not set")
-        levels = fetch_calendar(args.user, token)
-
-    seed = args.seed if args.seed is not None else random.SystemRandom().randrange(2**32)
-    game = play_snake(levels, random.Random(seed))
-    history = play_life(random.Random(seed))
-    os.makedirs(args.out, exist_ok=True)
-    for palette, suffix in (("light", ""), ("dark", "-dark")):
-        for name, svg in (
-            (f"snake{suffix}.svg", draw_snake(game, levels, palette, seed)),
-            (f"life{suffix}.svg", draw_life(history, palette, seed)),
-        ):
-            with open(os.path.join(args.out, name), "w", encoding="utf-8") as f:
-                f.write(svg)
-    print(
-        f"seed {seed}: snake made {len(game['path']) - 1} moves and crashed at length {game['lengths'][-1]}; "
-        f"life ran {len(history)} generations"
+def svg_document(desc, style, body):
+    return (
+        f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {WIDTH} {HEIGHT}" width="{WIDTH}" '
+        f'height="{HEIGHT}"><desc>{desc}</desc><style>{CELL_CSS}{style}'
+        "@media (prefers-reduced-motion:reduce){*{animation:none!important}}"
+        f"</style>{body}</svg>"
     )
+
+
+CELL_CSS = f".q{{width:{SIZE}px;height:{SIZE}px;rx:2px;ry:2px}}"
+
+
+def grid(pattern_id, fill, x=0, y=0, width=WIDTH, height=(ROWS + 2) * PITCH):
+    """A block of cells drawn by one SVG pattern, instead of one element per cell."""
+    return (
+        f'<defs><pattern id="{pattern_id}" width="{PITCH}" height="{PITCH}" patternUnits="userSpaceOnUse">'
+        f'<rect x="2" y="2" width="{SIZE}" height="{SIZE}" rx="2" fill="{fill}"/></pattern></defs>'
+        f'<rect x="{x}" y="{y}" width="{width}" height="{height}" fill="url(#{pattern_id})"/>'
+    )
+
+
+def step_keyframes(name, prop, changes, total):
+    """Keyframes that hold each value until the next change. changes: [(time, value)], starting at time 0.
+    Times with the same value share one rule, which keeps long animations small."""
+    times = {}
+    for t, v in changes:
+        times.setdefault(v, []).append(pct(t, total))
+    rules = "".join(f"{','.join(ts)}{{{prop}:{v}}}" for v, ts in times.items())
+    return f"@keyframes {name}{{{rules}}}"
+
+
+def pct(t, total):
+    """A keyframe position, with just enough decimals to tell one step from the next."""
+    decimals = max(1, len(str(int(total))) - 1)
+    return f"{100 * t / total:.{decimals}f}".rstrip("0").rstrip(".") + "%"
+
+
+def px(c, r):
+    """Top-left corner of board cell (c, r); the wall is at c = -1 and c = COLS, r = -1 and r = ROWS."""
+    return (c + 1) * PITCH + 2, (r + 1) * PITCH + 2
 
 
 if __name__ == "__main__":

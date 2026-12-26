@@ -23,27 +23,28 @@ ROOT = Path(__file__).resolve().parents[2]
 URL = "https://mselin.github.io/games.json"
 
 
+def main(argv):
+    games = json.loads(Path(argv[argv.index("--games") + 1]).read_text())["games"] if "--games" in argv else fetch()
+    path = ROOT / "README.md"
+    readme = path.read_text(encoding="utf-8")
+    want = rewrite(readme, games)
+    if "--check" in argv:
+        if readme != want:
+            print(f"README.md's game rows differ from {URL}: run python3 .github/scripts/games_table.py",
+                  file=sys.stderr)
+            return 1
+        print(f"README.md's game rows match the homepage's games.json ({len(games)} games)")
+        return 0
+    path.write_text(want, encoding="utf-8")
+    return 0
+
+
 def fetch(url=URL):
     with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "profile-ci"}), timeout=30) as r:
         return json.load(r)["games"]
 
 
-def link(g):
-    """Where a game's row links to: where it is played, or else where it is downloaded, or else its source."""
-    return g.get("play") or g.get("download") or g["source"]
-
-
-def row(g):
-    links = [f"[Play it]({g['play']})"] if g.get("play") else []
-    links += [f"[Download it]({g['download']})"] if g.get("download") else []
-    links += [f"[Source]({g['source']})"]
-    return f'| **[{g["name"]}]({link(g)})** | {g["summary"]} {" · ".join(links)} |'
-
-
-def is_row_of(line, g):
-    """Whether a README line is the row for game `g`: its first cell links to where the game is played."""
-    return line.startswith("| **[") and f']({link(g)})**' in line.split(" | ")[0]
-
+# The README with its rows written again: a game's row is found by its link, and replaced or added.
 
 def rewrite(readme, games):
     """The README with each game's row written from `games`. A game with no row yet goes after the last row of
@@ -67,20 +68,21 @@ def rewrite(readme, games):
     return "\n".join(lines)
 
 
-def main(argv):
-    games = json.loads(Path(argv[argv.index("--games") + 1]).read_text())["games"] if "--games" in argv else fetch()
-    path = ROOT / "README.md"
-    readme = path.read_text(encoding="utf-8")
-    want = rewrite(readme, games)
-    if "--check" in argv:
-        if readme != want:
-            print(f"README.md's game rows differ from {URL}: run python3 .github/scripts/games_table.py",
-                  file=sys.stderr)
-            return 1
-        print(f"README.md's game rows match the homepage's games.json ({len(games)} games)")
-        return 0
-    path.write_text(want, encoding="utf-8")
-    return 0
+def is_row_of(line, g):
+    """Whether a README line is the row for game `g`: its first cell links to where the game is played."""
+    return line.startswith("| **[") and f']({link(g)})**' in line.split(" | ")[0]
+
+
+def row(g):
+    links = [f"[Play it]({g['play']})"] if g.get("play") else []
+    links += [f"[Download it]({g['download']})"] if g.get("download") else []
+    links += [f"[Source]({g['source']})"]
+    return f'| **[{g["name"]}]({link(g)})** | {g["summary"]} {" · ".join(links)} |'
+
+
+def link(g):
+    """Where a game's row links to: where it is played, or else where it is downloaded, or else its source."""
+    return g.get("play") or g.get("download") or g["source"]
 
 
 if __name__ == "__main__":
